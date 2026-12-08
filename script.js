@@ -8,24 +8,32 @@ function getTodayKey() {
   return `${y}-${m}-${d}`;
 }
 
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
 function loadDatabase() {
   const raw = localStorage.getItem(STORAGE_KEY);
   const today = getTodayKey();
   if (!raw) {
     return {
       lastActiveDate: today,
-      menuItems: [],      // Empty by default; only user-added items exist
-      todayList: [],      // Resets daily
-      history: {}         // { "YYYY-MM-DD": { calories, protein, carbs, fat, items } }
+      menuItems: [],
+      todayList: [],
+      history: {}
     };
   }
   try {
-    const db = JSON.parse(raw);
-    db.menuItems = Array.isArray(db.menuItems) ? db.menuItems : [];
-    db.todayList = Array.isArray(db.todayList) ? db.todayList : [];
-    db.history = db.history && typeof db.history === "object" ? db.history : {};
+    const parsed = JSON.parse(raw);
+    const db = {
+      lastActiveDate: parsed.lastActiveDate || today,
+      menuItems: Array.isArray(parsed.menuItems) ? parsed.menuItems : [],
+      todayList: Array.isArray(parsed.todayList) ? parsed.todayList : [],
+      history: parsed.history && typeof parsed.history === "object" ? parsed.history : {}
+    };
 
-    // Daily automatic reboot of today's ticked list while preserving menu & streak history
     if (db.lastActiveDate !== today) {
       db.lastActiveDate = today;
       db.todayList = [];
@@ -72,19 +80,10 @@ const confirmModal = document.getElementById("confirmModal");
 const confirmOkBtn = document.getElementById("confirmOkBtn");
 const confirmCancelBtn = document.getElementById("confirmCancelBtn");
 
-function checkDailyReboot() {
-  const today = getTodayKey();
-  if (db.lastActiveDate !== today) {
-    db.lastActiveDate = today;
-    db.todayList = [];
-    persistToLocal();
-    renderAll();
-    setStatus("New day detected — today's tracker rebooted automatically.");
-  }
-}
-
 function setStatus(msg) {
-  statusMessage.textContent = msg;
+  if (statusMessage) {
+    statusMessage.textContent = msg;
+  }
 }
 
 function computeTotals() {
@@ -116,23 +115,54 @@ function persistToLocal() {
     items: tickedNames
   };
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  } catch {
+    setStatus("Warning: Could not write changes to local storage.");
+  }
 }
 
-function renderDropdown() {
-  foodDropdown.innerHTML = '<option value="">-- Select an item you added --</option>';
+function checkDailyReboot() {
+  const today = getTodayKey();
+  if (db.lastActiveDate !== today) {
+    db.lastActiveDate = today;
+    db.todayList = [];
+    persistToLocal();
+    renderAll();
+    setStatus("New day detected — today's tracker rebooted automatically.");
+  }
+}
+
+function renderDropdown(selectedIdToKeep = "") {
+  if (!foodDropdown) return;
+
+  foodDropdown.innerHTML = "";
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "";
+  defaultOpt.textContent =
+    db.menuItems.length === 0
+      ? "-- No items added yet --"
+      : `-- Select from your ${db.menuItems.length} item(s) --`;
+  foodDropdown.appendChild(defaultOpt);
+
   db.menuItems.forEach((item) => {
     const opt = document.createElement("option");
-    opt.value = item.id;
+    opt.value = String(item.id);
     opt.textContent = `${item.name} (${item.calories} kcal | P:${item.protein}g C:${item.carbs}g F:${item.fat}g)`;
     foodDropdown.appendChild(opt);
   });
+
+  if (selectedIdToKeep && db.menuItems.some((m) => String(m.id) === String(selectedIdToKeep))) {
+    foodDropdown.value = String(selectedIdToKeep);
+  }
 }
 
 function renderFoodList() {
+  if (!foodListContainer) return;
+
   if (db.todayList.length === 0) {
     foodListContainer.innerHTML =
-      '<p class="empty-msg">No items in today's list yet. Add a food above and select it from the dropdown.</p>';
+      '<p class="empty-msg">No items in today\'s list yet. Add a food above and select it from the dropdown.</p>';
     return;
   }
 
@@ -144,12 +174,12 @@ function renderFoodList() {
     row.innerHTML = `
       <div class="food-name-cell">
         <button type="button" class="remove-row-btn" title="Remove row" data-idx="${index}">&times;</button>
-        <span>${item.name}</span>
+        <span>${escapeHtml(item.name)}</span>
       </div>
-      <div>${item.calories} kcal</div>
-      <div>${item.protein} g</div>
-      <div>${item.carbs} g</div>
-      <div>${item.fat} g</div>
+      <div>${Number(item.calories) || 0} kcal</div>
+      <div>${Number(item.protein) || 0} g</div>
+      <div>${Number(item.carbs) || 0} g</div>
+      <div>${Number(item.fat) || 0} g</div>
       <div class="center">
         <input type="checkbox" class="tick-checkbox" data-idx="${index}" ${item.ticked ? "checked" : ""} />
       </div>
@@ -165,13 +195,15 @@ function renderTotalsAndSummary() {
   const carb = Math.round(totals.carbs * 10) / 10;
   const fat = Math.round(totals.fat * 10) / 10;
 
-  totalCaloriesEl.textContent = cal;
-  totalProteinEl.textContent = pro;
-  totalCarbsEl.textContent = carb;
-  totalFatEl.textContent = fat;
+  if (totalCaloriesEl) totalCaloriesEl.textContent = cal;
+  if (totalProteinEl) totalProteinEl.textContent = pro;
+  if (totalCarbsEl) totalCarbsEl.textContent = carb;
+  if (totalFatEl) totalFatEl.textContent = fat;
 
   const today = getTodayKey();
-  const tickedItems = db.todayList.filter((i) => i.ticked).map((i) => `- ${i.name} (${i.calories} kcal)`);
+  const tickedItems = db.todayList
+    .filter((i) => i.ticked)
+    .map((i) => `- ${i.name} (${i.calories} kcal)`);
   const summaryLines = [
     `Date: ${today}`,
     `Total Calories: ${cal} kcal`,
@@ -179,22 +211,24 @@ function renderTotalsAndSummary() {
     `Consumed Items (${tickedItems.length}):`,
     tickedItems.length ? tickedItems.join("\n") : "- None ticked yet"
   ];
-  dailySummaryBox.value = summaryLines.join("\n");
+  if (dailySummaryBox) {
+    dailySummaryBox.value = summaryLines.join("\n");
+  }
 }
 
 function renderHeatmap() {
+  if (!heatmapGrid) return;
   heatmapGrid.innerHTML = "";
-  const daysToShow = 28; // Last 4 weeks
+  const daysToShow = 28;
   const now = new Date();
   let streak = 0;
-  let countingStreak = true;
 
   for (let i = daysToShow - 1; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(now.getDate() - i);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const entry = db.history[key];
-    const cal = entry ? entry.calories : 0;
+    const cal = entry ? Number(entry.calories) || 0 : 0;
 
     let lvl = "lvl-0";
     if (cal > 0 && cal < 800) lvl = "lvl-1";
@@ -206,24 +240,26 @@ function renderHeatmap() {
     cell.className = `heat-cell ${lvl}`;
     cell.title = `${key}: ${cal} kcal`;
 
-    cell.addEventListener("mouseenter", () => {
-      if (entry && entry.calories > 0) {
+    const updateDetails = () => {
+      if (!heatmapTooltip) return;
+      if (entry && cal > 0) {
         heatmapTooltip.textContent = `${key} — ${entry.calories} kcal | Protein: ${entry.protein}g | Carbs: ${entry.carbs}g | Fat: ${entry.fat}g`;
       } else {
         heatmapTooltip.textContent = `${key} — No calories logged`;
       }
-    });
+    };
 
+    cell.addEventListener("mouseenter", updateDetails);
+    cell.addEventListener("click", updateDetails);
     heatmapGrid.appendChild(cell);
   }
 
-  // Calculate consecutive active days ending today (or yesterday if today is still 0)
   for (let offset = 0; offset < 365; offset++) {
     const d = new Date(now);
     d.setDate(now.getDate() - offset);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const entry = db.history[key];
-    if (entry && entry.calories > 0) {
+    if (entry && Number(entry.calories) > 0) {
       streak++;
     } else if (offset === 0) {
       continue;
@@ -231,148 +267,192 @@ function renderHeatmap() {
       break;
     }
   }
-  streakCountEl.textContent = `${streak} day${streak === 1 ? "" : "s"}`;
+
+  if (streakCountEl) {
+    streakCountEl.textContent = `${streak} day${streak === 1 ? "" : "s"}`;
+  }
 }
 
-function renderAll() {
-  currentDateLabel.textContent = `Tracking Date: ${getTodayKey()} (Auto-reboots daily)`;
-  renderDropdown();
+function renderAll(selectedDropdownId = "") {
+  if (currentDateLabel) {
+    currentDateLabel.textContent = `Tracking Date: ${getTodayKey()} (Auto-reboots daily)`;
+  }
+  renderDropdown(selectedDropdownId || (foodDropdown ? foodDropdown.value : ""));
   renderFoodList();
   renderTotalsAndSummary();
   renderHeatmap();
 }
 
-// Add custom food item to dropdown menu
-newFoodForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  checkDailyReboot();
+// Add or update custom food item in dropdown menu
+if (newFoodForm) {
+  newFoodForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    checkDailyReboot();
 
-  const name = foodNameInput.value.trim();
-  const calories = parseFloat(calInput.value);
-  const protein = parseFloat(proteinInput.value);
-  const carbs = parseFloat(carbsInput.value);
-  const fat = parseFloat(fatInput.value);
+    const name = foodNameInput.value.trim();
+    const calories = parseFloat(calInput.value);
+    const protein = parseFloat(proteinInput.value);
+    const carbs = parseFloat(carbsInput.value);
+    const fat = parseFloat(fatInput.value);
 
-  if (!name || isNaN(calories) || isNaN(protein) || isNaN(carbs) || isNaN(fat)) return;
+    if (!name || [calories, protein, carbs, fat].some((v) => Number.isNaN(v) || v < 0)) {
+      setStatus("Please enter a valid food name and non-negative numbers for all macros.");
+      return;
+    }
 
-  const newItem = {
-    id: Date.now().toString(),
-    name,
-    calories,
-    protein,
-    carbs,
-    fat
-  };
+    const existing = db.menuItems.find(
+      (m) => m.name.toLowerCase() === name.toLowerCase()
+    );
 
-  db.menuItems.push(newItem);
-  persistToLocal();
-  renderDropdown();
-  foodDropdown.value = newItem.id;
-  newFoodForm.reset();
-  setStatus(`Added "${name}" to your dropdown menu.`);
-});
+    let targetId;
+    if (existing) {
+      existing.name = name;
+      existing.calories = calories;
+      existing.protein = protein;
+      existing.carbs = carbs;
+      existing.fat = fat;
+      targetId = existing.id;
+      setStatus(`Updated "${name}" in your dropdown menu.`);
+    } else {
+      targetId = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      db.menuItems.push({
+        id: targetId,
+        name,
+        calories,
+        protein,
+        carbs,
+        fat
+      });
+      setStatus(`Added "${name}" to your dropdown menu.`);
+    }
+
+    persistToLocal();
+    renderDropdown(targetId);
+    newFoodForm.reset();
+  });
+}
 
 // Add selected dropdown item into today's list
-addToListBtn.addEventListener("click", () => {
-  checkDailyReboot();
-  const selectedId = foodDropdown.value;
-  if (!selectedId) {
-    setStatus("Please select an item from the dropdown first.");
-    return;
-  }
-  const found = db.menuItems.find((m) => m.id === selectedId);
-  if (!found) return;
+if (addToListBtn) {
+  addToListBtn.addEventListener("click", () => {
+    checkDailyReboot();
+    const selectedId = foodDropdown ? foodDropdown.value : "";
+    if (!selectedId) {
+      setStatus("Please select an item from the dropdown first.");
+      return;
+    }
+    const found = db.menuItems.find((m) => String(m.id) === String(selectedId));
+    if (!found) {
+      setStatus("Selected item could not be found in the dropdown.");
+      return;
+    }
 
-  db.todayList.push({
-    ...found,
-    ticked: false
+    db.todayList.push({
+      ...found,
+      ticked: false
+    });
+    persistToLocal();
+    renderAll(selectedId);
+    setStatus(`Added "${found.name}" to today's list. Tick its box on the right to count it.`);
   });
-  persistToLocal();
-  renderAll();
-  setStatus(`Added "${found.name}" to today's list.`);
-});
+}
 
 // Delete selected item from dropdown menu
-deleteFromDropdownBtn.addEventListener("click", () => {
-  const selectedId = foodDropdown.value;
-  if (!selectedId) {
-    setStatus("Select an item in the dropdown to remove it.");
-    return;
-  }
-  db.menuItems = db.menuItems.filter((m) => m.id !== selectedId);
-  persistToLocal();
-  renderDropdown();
-  setStatus("Removed item from dropdown menu.");
-});
-
-// Handle tick box toggling and row removal
-foodListContainer.addEventListener("change", (e) => {
-  if (e.target.classList.contains("tick-checkbox")) {
-    checkDailyReboot();
-    const idx = Number(e.target.dataset.idx);
-    db.todayList[idx].ticked = e.target.checked;
+if (deleteFromDropdownBtn) {
+  deleteFromDropdownBtn.addEventListener("click", () => {
+    const selectedId = foodDropdown ? foodDropdown.value : "";
+    if (!selectedId) {
+      setStatus("Select an item in the dropdown to remove it.");
+      return;
+    }
+    db.menuItems = db.menuItems.filter((m) => String(m.id) !== String(selectedId));
     persistToLocal();
-    renderAll();
-  }
-});
+    renderDropdown("");
+    setStatus("Removed item from dropdown menu.");
+  });
+}
 
-foodListContainer.addEventListener("click", (e) => {
-  if (e.target.classList.contains("remove-row-btn")) {
-    const idx = Number(e.target.dataset.idx);
-    db.todayList.splice(idx, 1);
-    persistToLocal();
-    renderAll();
-    setStatus("Removed item from today's list.");
-  }
-});
+// Handle tick box toggling
+if (foodListContainer) {
+  foodListContainer.addEventListener("change", (e) => {
+    if (e.target.classList.contains("tick-checkbox")) {
+      checkDailyReboot();
+      const idx = Number(e.target.dataset.idx);
+      if (!Number.isNaN(idx) && db.todayList[idx]) {
+        db.todayList[idx].ticked = e.target.checked;
+        persistToLocal();
+        renderAll();
+      }
+    }
+  });
+
+  foodListContainer.addEventListener("click", (e) => {
+    if (e.target.classList.contains("remove-row-btn")) {
+      const idx = Number(e.target.dataset.idx);
+      if (!Number.isNaN(idx) && db.todayList[idx]) {
+        db.todayList.splice(idx, 1);
+        persistToLocal();
+        renderAll();
+        setStatus("Removed item from today's list.");
+      }
+    }
+  });
+}
 
 // Copy daily summary note
-copySummaryBtn.addEventListener("click", () => {
-  navigator.clipboard.writeText(dailySummaryBox.value).then(() => {
-    setStatus("Daily summary copied to clipboard.");
+if (copySummaryBtn && dailySummaryBox) {
+  copySummaryBtn.addEventListener("click", () => {
+    navigator.clipboard.writeText(dailySummaryBox.value).then(() => {
+      setStatus("Daily summary copied to clipboard.");
+    });
   });
-});
+}
 
-// Save button: saves to local device database (localStorage)
-saveBtn.addEventListener("click", () => {
-  checkDailyReboot();
-  persistToLocal();
-  renderHeatmap();
-  setStatus(`Saved locally at ${new Date().toLocaleTimeString()}.`);
-});
+// Save button
+if (saveBtn) {
+  saveBtn.addEventListener("click", () => {
+    checkDailyReboot();
+    persistToLocal();
+    renderHeatmap();
+    setStatus(`Saved locally at ${new Date().toLocaleTimeString()}.`);
+  });
+}
 
-// Save As button: opens OK / Cancel confirmation box
-saveAsBtn.addEventListener("click", () => {
-  confirmModal.classList.remove("hidden");
-});
+// Save As button -> opens OK / Cancel modal
+if (saveAsBtn && confirmModal) {
+  saveAsBtn.addEventListener("click", () => {
+    confirmModal.classList.remove("hidden");
+  });
+}
 
-confirmCancelBtn.addEventListener("click", () => {
-  confirmModal.classList.add("hidden");
-  setStatus("Save As cancelled.");
-});
+if (confirmCancelBtn && confirmModal) {
+  confirmCancelBtn.addEventListener("click", () => {
+    confirmModal.classList.add("hidden");
+    setStatus("Save As cancelled.");
+  });
+}
 
-confirmOkBtn.addEventListener("click", () => {
-  confirmModal.classList.add("hidden");
-  checkDailyReboot();
-  persistToLocal();
+if (confirmOkBtn && confirmModal) {
+  confirmOkBtn.addEventListener("click", () => {
+    confirmModal.classList.add("hidden");
+    checkDailyReboot();
+    persistToLocal();
 
-  // Download a local JSON backup file to the user's device
-  const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `calorie-tracker-backup-${getTodayKey()}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `calorie-tracker-backup-${getTodayKey()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 
-  setStatus(`Saved local backup file: calorie-tracker-backup-${getTodayKey()}.json`);
-});
+    setStatus(`Saved local backup file: calorie-tracker-backup-${getTodayKey()}.json`);
+  });
+}
 
-// Check every minute if midnight passed so it auto-reboots daily without login/logout
 setInterval(checkDailyReboot, 60000);
 
-// Initial render
 persistToLocal();
 renderAll();
