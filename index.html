@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Macro & Calorie Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="top-bar">
+      <div>
+        <h1>Daily Calorie & Macro Tracker</h1>
+        <p class="subtitle" id="currentDateLabel"></p>
+      </div>
+      <div class="streak-badge">
+        <span>Active Streak:</span>
+        <strong id="streakCount">0 days</strong>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <!-- Leftmost Column: Food Dropdown, Custom Food Manager, and Food List with Right-side Tick Boxes -->
+      <section class="panel left-panel">
+        <h2>Food Items & Macros</h2>
+
+        <!-- Add New Food to Dropdown -->
+        <div class="card add-food-card">
+          <h3>Add Custom Food to Menu</h3>
+          <form id="newFoodForm" class="food-form">
+            <input type="text" id="foodNameInput" placeholder="Food name (e.g., Paneer Bowl)" required />
+            <div class="macro-inputs">
+              <input type="number" id="calInput" placeholder="Calories (kcal)" min="0" step="any" required />
+              <input type="number" id="proteinInput" placeholder="Protein (g)" min="0" step="any" required />
+              <input type="number" id="carbsInput" placeholder="Carbs (g)" min="0" step="any" required />
+              <input type="number" id="fatInput" placeholder="Fat (g)" min="0" step="any" required />
+            </div>
+            <button type="submit" class="btn btn-secondary">+ Add to Dropdown</button>
+          </form>
+        </div>
+
+        <!-- Dropdown Selector (Starts empty; only user-added items appear) -->
+        <div class="dropdown-row">
+          <select id="foodDropdown">
+            <option value="">-- Select an item you added --</option>
+          </select>
+          <button type="button" id="addToListBtn" class="btn btn-primary">Add to Today's List</button>
+          <button type="button" id="deleteFromDropdownBtn" class="btn btn-danger-outline" title="Remove selected item from menu">Delete Item</button>
+        </div>
+
+        <!-- Tracked List Table -->
+        <div class="list-header">
+          <span>Food Item</span>
+          <span>Calories</span>
+          <span>Protein</span>
+          <span>Carbs</span>
+          <span>Fat</span>
+          <span class="center">Tick</span>
+        </div>
+        <div id="foodListContainer" class="food-list">
+          <p class="empty-msg">No items in today's list yet. Add a food above and select it from the dropdown.</p>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Totals, Streak Heatmap, and End-of-Day Summary Corner -->
+      <aside class="right-column">
+        <!-- Live Calculated Totals -->
+        <section class="panel totals-panel">
+          <h2>Today's Ticked Totals</h2>
+          <div class="totals-grid">
+            <div class="stat-box">
+              <span class="stat-label">Calories</span>
+              <span class="stat-value" id="totalCalories">0</span>
+              <span class="stat-unit">kcal</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Protein</span>
+              <span class="stat-value" id="totalProtein">0</span>
+              <span class="stat-unit">g</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Carbs</span>
+              <span class="stat-value" id="totalCarbs">0</span>
+              <span class="stat-unit">g</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Fat</span>
+              <span class="stat-value" id="totalFat">0</span>
+              <span class="stat-unit">g</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Streak Heatmap -->
+        <section class="panel heatmap-panel">
+          <div class="panel-header-inline">
+            <h2>Consumption Streak Heatmap</h2>
+            <span class="legend">Less <i class="lvl-0"></i><i class="lvl-1"></i><i class="lvl-2"></i><i class="lvl-3"></i><i class="lvl-4"></i> More</span>
+          </div>
+          <div id="heatmapGrid" class="heatmap-grid"></div>
+          <p id="heatmapTooltip" class="heatmap-info">Hover or tap a day square to view calories & macros.</p>
+        </section>
+
+        <!-- End-of-Day Summary Corner -->
+        <section class="panel summary-corner">
+          <div class="panel-header-inline">
+            <h2>Daily Summary Corner</h2>
+            <button type="button" id="copySummaryBtn" class="btn btn-small">Copy Note</button>
+          </div>
+          <p class="helper-text">Auto-logged daily so you can note down your consumption without logging in/out.</p>
+          <textarea id="dailySummaryBox" readonly rows="6"></textarea>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Bottommost Action Bar -->
+    <footer class="bottom-bar">
+      <div class="status-text" id="statusMessage">Ready. Data auto-resets daily at midnight.</div>
+      <div class="action-buttons">
+        <button type="button" id="saveBtn" class="btn btn-success">Save</button>
+        <button type="button" id="saveAsBtn" class="btn btn-primary">Save As</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Save As Confirmation Modal (OK / Cancel) -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>Confirm Save As</h3>
+      <p>Do you want to save a copy of your current calorie & macro database to your local device?</p>
+      <div class="modal-actions">
+        <button type="button" id="confirmOkBtn" class="btn btn-primary">OK</button>
+        <button type="button" id="confirmCancelBtn" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
